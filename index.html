@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2×2 Quadrant Chart</title>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f0f0f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+    gap: 16px;
+    min-height: 100vh;
+  }
+
+  #toolbar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  #toolbar p {
+    font-size: 13px;
+    color: #666;
+  }
+
+  button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 18px;
+    font-size: 14px;
+    cursor: pointer;
+    font-weight: 500;
+  }
+
+  button:hover { background: #1d4ed8; }
+
+  #chart-wrapper {
+    background: white;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  #chart {
+    width: 800px;
+    display: grid;
+    grid-template-columns: 120px 1fr 1fr;
+    grid-template-rows: auto 1fr 1fr;
+    border-collapse: collapse;
+  }
+
+  .cell {
+    border: 1px solid #d1d5db;
+  }
+
+  /* Top-left corner: chart title */
+  #corner {
+    grid-column: 1;
+    grid-row: 1;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+
+  #chart-title {
+    font-size: 13px;
+    color: #d1d5db;
+    text-align: center;
+    outline: none;
+    min-width: 20px;
+    min-height: 16px;
+  }
+
+  /* Column headers */
+  .col-header {
+    background: #f3f4f6;
+    text-align: center;
+    padding: 12px 8px;
+    font-weight: 700;
+    font-size: 15px;
+    color: #111827;
+    outline: none;
+    cursor: text;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .col-header:focus { background: #e5e7eb; }
+
+  /* Row headers */
+  .row-header {
+    background: #f3f4f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 8px;
+    font-weight: 700;
+    font-size: 15px;
+    color: #111827;
+    outline: none;
+    cursor: text;
+    min-height: 44px;
+    text-align: center;
+  }
+
+  .row-header:focus { background: #e5e7eb; }
+
+  /* Quadrant cells */
+  .quadrant {
+    padding: 14px 14px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 200px;
+  }
+
+  /* Image area */
+  .img-area {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    overflow: hidden;
+    flex-shrink: 0;
+    position: relative;
+    border-radius: 3px;
+  }
+
+  /* When no image loaded: tiny subtle strip */
+  .img-area:not(.has-image) {
+    height: 22px;
+    border: 1px dashed #e5e7eb;
+    background: transparent;
+  }
+
+  .img-area:not(.has-image):hover {
+    border-color: #9ca3af;
+    background: #f9fafb;
+  }
+
+  .img-area.has-image {
+    height: auto;
+    border: none;
+  }
+
+  .img-area img {
+    max-width: 100%;
+    height: auto;
+    display: none;
+  }
+
+  .img-area img.loaded { display: block; }
+
+  .img-placeholder {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #d1d5db;
+    font-size: 11px;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .img-placeholder svg {
+    width: 12px;
+    height: 12px;
+    stroke: #d1d5db;
+    flex-shrink: 0;
+  }
+
+  .img-area.has-image .img-placeholder { display: none; }
+
+  /* Text area — looks like normal text, editable on click */
+  .quad-text {
+    outline: none;
+    font-size: 32px;
+    color: #111827;
+    line-height: 1.3;
+    text-align: center;
+    width: 100%;
+    padding: 0;
+    cursor: text;
+    border-radius: 2px;
+  }
+
+  .quad-text:empty::before {
+    content: 'Click to add notes…';
+    color: #d1d5db;
+    pointer-events: none;
+  }
+
+  .quad-text:focus:empty::before { display: none; }
+
+  /* Only show focus ring on headers, not body text */
+  .col-header:focus-visible,
+  .row-header:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 1px; border-radius: 2px; }
+
+  /* Hide file inputs */
+  input[type="file"] { display: none; }
+
+  #hint {
+    font-size: 12px;
+    color: #9ca3af;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button onclick="exportPNG()">Export PNG</button>
+  <p>Edit headers, text, and images directly in the chart</p>
+</div>
+
+<div id="chart-wrapper">
+  <div id="chart">
+
+    <!-- Row 1: corner + column headers -->
+    <div class="cell" id="corner">
+      <div id="chart-title" contenteditable="true" spellcheck="false" title="Chart title"></div>
+    </div>
+
+    <div class="cell col-header" contenteditable="true" spellcheck="false" title="Click to rename">Pairing</div>
+    <div class="cell col-header" contenteditable="true" spellcheck="false" title="Click to rename">Agentic</div>
+
+    <!-- Row 2: Prod -->
+    <div class="cell row-header" contenteditable="true" spellcheck="false" title="Click to rename">Prod</div>
+
+    <div class="cell quadrant">
+      <div class="quad-text" contenteditable="true" spellcheck="false"></div>
+      <div class="img-area">
+        <img alt="quadrant image">
+        <div class="img-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+          add image
+        </div>
+      </div>
+    </div>
+
+    <div class="cell quadrant">
+      <div class="quad-text" contenteditable="true" spellcheck="false"></div>
+      <div class="img-area">
+        <img alt="quadrant image">
+        <div class="img-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+          add image
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 3: YOLO -->
+    <div class="cell row-header" contenteditable="true" spellcheck="false" title="Click to rename">YOLO</div>
+
+    <div class="cell quadrant">
+      <div class="quad-text" contenteditable="true" spellcheck="false"></div>
+      <div class="img-area">
+        <img alt="quadrant image">
+        <div class="img-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+          add image
+        </div>
+      </div>
+    </div>
+
+    <div class="cell quadrant">
+      <div class="quad-text" contenteditable="true" spellcheck="false"></div>
+      <div class="img-area">
+        <img alt="quadrant image">
+        <div class="img-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+          add image
+        </div>
+      </div>
+    </div>
+
+  </div><!-- #chart -->
+</div><!-- #chart-wrapper -->
+
+<p id="hint">Tip: click any label to rename it · click image area to swap image · Export PNG for Slack</p>
+
+<!-- Hidden file inputs, one per quadrant image -->
+<input type="file" accept="image/*" id="file-0">
+<input type="file" accept="image/*" id="file-1">
+<input type="file" accept="image/*" id="file-2">
+<input type="file" accept="image/*" id="file-3">
+
+<script>
+  // LocalStorage persistence for all contenteditable fields
+  const STORAGE_KEY = 'quadrant-chart-v1';
+
+  function saveAll() {
+    const data = {};
+    document.querySelectorAll('[contenteditable]').forEach(el => {
+      if (el.id) data[el.id] = el.innerHTML;
+    });
+    // Save by class+index for elements without IDs
+    ['col-header', 'row-header', 'quad-text'].forEach(cls => {
+      document.querySelectorAll('.' + cls).forEach((el, i) => {
+        data[cls + '-' + i] = el.innerHTML;
+      });
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  function restoreAll() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    document.querySelectorAll('[contenteditable]').forEach(el => {
+      if (el.id && data[el.id] !== undefined) el.innerHTML = data[el.id];
+    });
+    ['col-header', 'row-header', 'quad-text'].forEach(cls => {
+      document.querySelectorAll('.' + cls).forEach((el, i) => {
+        const key = cls + '-' + i;
+        if (data[key] !== undefined) el.innerHTML = data[key];
+      });
+    });
+  }
+
+  restoreAll();
+
+  document.querySelectorAll('[contenteditable]').forEach(el => {
+    el.addEventListener('input', saveAll);
+  });
+
+  // Wire up image pickers
+  const imgAreas = document.querySelectorAll('.img-area');
+
+  imgAreas.forEach((area, i) => {
+    const fileInput = document.getElementById('file-' + i);
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = area.querySelector('img');
+        img.src = ev.target.result;
+        img.classList.add('loaded');
+        area.classList.add('has-image');
+      };
+      reader.readAsDataURL(file);
+      // Reset so same file can be re-selected
+      fileInput.value = '';
+    });
+
+    area.addEventListener('click', () => fileInput.click());
+  });
+
+  // PNG export
+  async function exportPNG() {
+    const empties = document.querySelectorAll('.img-area:not(.has-image)');
+    empties.forEach(el => el.style.display = 'none');
+    const chart = document.getElementById('chart-wrapper');
+    const canvas = await html2canvas(chart, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      logging: false
+    });
+    const link = document.createElement('a');
+    link.download = 'quadrant-chart.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    empties.forEach(el => el.style.display = '');
+  }
+</script>
+</body>
+</html>
